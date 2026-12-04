@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Concept 1: Paddle Monogram — a table tennis paddle with an "A" cut out of the blade -->
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FCE9A8"/>
+      <stop offset="0.5" stop-color="#E2B04A"/>
+      <stop offset="1" stop-color="#9C6B1E"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.4" r="0.6">
+      <stop offset="0" stop-color="#E2B04A" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#E2B04A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#0B0B0C"/>
+  <rect width="512" height="512" rx="112" fill="url(#glow)"/>
+
+  <g transform="rotate(-18 256 270)">
+    <!-- handle -->
+    <rect x="228" y="330" width="56" height="140" rx="22" fill="url(#gold)"/>
+    <rect x="228" y="330" width="56" height="26" fill="#7A5214" opacity="0.55"/>
+    <!-- blade -->
+    <circle cx="256" cy="215" r="150" fill="url(#gold)"/>
+    <!-- negative-space A -->
+    <path d="M186 300 L256 120 L326 300" fill="none" stroke="#0B0B0C" stroke-width="34"
+          stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="212" y1="238" x2="300" y2="238" stroke="#0B0B0C" stroke-width="28" stroke-linecap="round"/>
+  </g>
+
+  <!-- ball with motion -->
+  <circle cx="410" cy="110" r="28" fill="#FFFFFF"/>
+  <path d="M360 130 Q340 140 318 142" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <path d="M368 152 Q352 162 336 166" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="6" fill="none" stroke-linecap="round"/>
+</svg>

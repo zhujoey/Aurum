@@ -4,7 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:aurum/firebase_options.dart';
 import 'package:aurum/login.dart';
-import 'package:aurum/home.dart';
+import 'package:aurum/main_shell.dart';
 import 'package:aurum/auth_service.dart';
 import 'package:aurum/theme_service.dart';
 import 'package:aurum/language_service.dart';
@@ -423,7 +423,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
           return const Scaffold(backgroundColor: Colors.black);
         }
         if (snapshot.hasData && snapshot.data != null) {
-          return const Home();
+          return const MainShell();
         } else {
           return const Login();
         }

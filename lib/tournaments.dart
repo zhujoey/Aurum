@@ -6,6 +6,8 @@ import 'package:aurum/club_requests.dart';
 import 'package:aurum/table_tennis/tt_scoreboard.dart';
 import 'package:aurum/table_tennis/tt_models.dart';
 import 'package:aurum/table_tennis/widgets/tt_history.dart';
+import 'package:aurum/table_tennis/tt_team_formats.dart';
+import 'package:aurum/table_tennis/tt_team_match.dart';
 import 'package:aurum/badminton/badminton_scoreboard.dart';
 import 'package:aurum/pickleball/pickleball_scoreboard.dart';
 import 'package:aurum/language_service.dart';
@@ -102,12 +104,20 @@ List<DropdownMenuItem<String>> _getTeamMatchSystemItems(String sport, String tea
           value: 'Mixed Team 8-Match World System (2 Mixed Doubles, 2 Men\'s Singles, 2 Women\'s Singles, 1 Men\'s Doubles, 1 Women\'s Doubles)',
           child: Text('Mixed Team 8-Match World System'.tr, overflow: TextOverflow.ellipsis),
         ),
+        DropdownMenuItem(
+          value: kIttfMixedTeamWorldCup2026,
+          child: Text('ITTF Mixed Team World Cup (2026 · first to 8 games)'.tr, overflow: TextOverflow.ellipsis),
+        ),
       ];
     } else {
       return [
         DropdownMenuItem(
           value: 'Olympic System (1 Doubles + 4 Singles)',
           child: Text('Olympic System (1 Doubles + 4 Singles)'.tr, overflow: TextOverflow.ellipsis),
+        ),
+        DropdownMenuItem(
+          value: kIttfChampionships,
+          child: Text('ITTF Championships (Best-of-5)'.tr, overflow: TextOverflow.ellipsis),
         ),
         DropdownMenuItem(
           value: 'Swaythling Cup (5 Singles)',
@@ -768,6 +778,9 @@ class _ClubTournamentsView extends StatelessWidget {
                       if (val != null) setDialogState(() => selectedTeamMatchSystem = val);
                     },
                   ),
+                  TeamFormatRulesButton(
+                    system: _getValidTeamMatchSystem(clubSport, selectedTeamType, selectedTeamMatchSystem),
+                  ),
                 ],
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
@@ -980,6 +993,7 @@ class TournamentDetailsPage extends StatelessWidget {
 
         final String teamType = data['teamType'] as String? ?? 'none';
         final bool isTeamTourney = teamType != 'none';
+        final String? teamMatchSystem = data['teamMatchSystem'] as String?;
 
         return Scaffold(
           appBar: AppBar(
@@ -1054,6 +1068,15 @@ class TournamentDetailsPage extends StatelessWidget {
                               avatar: UIHelpers.getSportIconWidget(sport, size: 16),
                               label: Text(sport.tr),
                             ),
+                            if (isTeamTourney && hasTeamFormatRules(teamMatchSystem))
+                              ActionChip(
+                                avatar: const Icon(Icons.menu_book_rounded, size: 16, color: Colors.purple),
+                                label: Text(
+                                  '${teamMatchSystem!.tr} · ${"Rules".tr}',
+                                  style: const TextStyle(color: Colors.purple, fontWeight: FontWeight.bold),
+                                ),
+                                onPressed: () => showTeamFormatRules(context, teamMatchSystem),
+                              ),
                             Chip(
                               avatar: const Icon(Icons.account_tree, size: 16),
                               label: Text(tournamentStyle.tr),
@@ -1218,7 +1241,23 @@ class TournamentDetailsPage extends StatelessWidget {
                         backgroundColor: Colors.orange,
                         foregroundColor: Colors.white,
                       ),
-                      onPressed: () => _showStartTournamentDialog(context, authService, data, participantUids.length),
+                      onPressed: () async {
+                        if (isTeamTourney) {
+                          // Team tournaments start with teams, not individual sign-ups.
+                          final teamsSnap = await FirebaseFirestore.instance
+                              .collection('clubs')
+                              .doc(clubId)
+                              .collection('tournaments')
+                              .doc(tournamentId)
+                              .collection('teams')
+                              .get();
+                          final names = teamsSnap.docs.map((d) => (d.data()['name'] ?? 'Team').toString()).toList();
+                          if (!context.mounted) return;
+                          _showStartTournamentDialog(context, authService, data, names.length, entryNames: names);
+                        } else {
+                          _showStartTournamentDialog(context, authService, data, participantUids.length);
+                        }
+                      },
                     ),
                     const SizedBox(height: 12),
                     ElevatedButton.icon(
@@ -1234,6 +1273,7 @@ class TournamentDetailsPage extends StatelessWidget {
                   ],
                 ],
 
+                if (isTeamTourney) _buildTeamsSection(context, authService, data, isStarted),
                 _buildDoublesSection(context, authService, data, currentUid),
                 _buildMatchHistorySection(context),
 
@@ -1323,6 +1363,246 @@ class TournamentDetailsPage extends StatelessWidget {
         );
       },
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Teams (team tournaments)
+  // ---------------------------------------------------------------------------
+
+  Widget _buildTeamsSection(BuildContext context, AuthService authService, Map<String, dynamic> data, bool isStarted) {
+    final String? system = data['teamMatchSystem'] as String?;
+    final rule = rosterRuleFor(system);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 24),
+        const Divider(),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: Text('Teams'.tr, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+            if (isOwnerOrManager && !isStarted)
+              ElevatedButton.icon(
+                icon: const Icon(Icons.group_add, size: 16),
+                label: Text('Create Team'.tr),
+                style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+                onPressed: () => _showCreateTeamDialog(context, authService, data),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text('${"Roster".tr}: ${rule.describe()}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+        const SizedBox(height: 12),
+        StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance
+              .collection('clubs')
+              .doc(clubId)
+              .collection('tournaments')
+              .doc(tournamentId)
+              .collection('teams')
+              .orderBy('createdAt')
+              .snapshots(),
+          builder: (context, snapshot) {
+            final teams = snapshot.data?.docs ?? const <QueryDocumentSnapshot>[];
+            if (teams.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  (isOwnerOrManager
+                          ? 'No teams yet. Have players join the tournament, then group them into teams.'
+                          : 'No teams yet. The organizer will group participants into teams.')
+                      .tr,
+                  style: const TextStyle(color: Colors.grey),
+                ),
+              );
+            }
+            return Column(
+              children: teams.map((t) {
+                final td = t.data() as Map<String, dynamic>;
+                final roster = List.from(td['roster'] ?? []);
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: Colors.purple.withValues(alpha: 0.15),
+                          child: const Icon(Icons.groups, color: Colors.purple),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(td['name'] ?? 'Team', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: roster.map((p) {
+                                  final m = p as Map;
+                                  final g = m['gender'] == 'Male' ? ' ♂' : (m['gender'] == 'Female' ? ' ♀' : '');
+                                  return Chip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text('${m['username']}$g', style: const TextStyle(fontSize: 12)),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (isOwnerOrManager && !isStarted)
+                          IconButton(
+                            tooltip: 'Delete team'.tr,
+                            icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                            onPressed: () async {
+                              try {
+                                await authService.deleteTournamentTeam(clubId: clubId, tournamentId: tournamentId, teamId: t.id);
+                              } catch (e) {
+                                if (context.mounted) _showAppSnackBar(context, SnackBar(content: Text('$e')));
+                              }
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showCreateTeamDialog(BuildContext context, AuthService authService, Map<String, dynamic> data) async {
+    final String? system = data['teamMatchSystem'] as String?;
+    final rule = rosterRuleFor(system);
+    final db = FirebaseFirestore.instance;
+    final tourRef = db.collection('clubs').doc(clubId).collection('tournaments').doc(tournamentId);
+
+    // Participants not already on a team, with their gender (needed for mixed formats).
+    final teamsSnap = await tourRef.collection('teams').get();
+    final taken = <String>{
+      for (final t in teamsSnap.docs)
+        for (final p in List.from(t.data()['roster'] ?? [])) (p as Map)['uid'].toString(),
+    };
+    final available = List<Map<String, dynamic>>.from(
+      (data['participants'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)),
+    ).where((p) => !taken.contains(p['uid'])).toList();
+    final userDocs = await Future.wait(available.map((p) => db.collection('users').doc(p['uid'].toString()).get()));
+    for (int i = 0; i < available.length; i++) {
+      available[i]['gender'] = userDocs[i].data()?['gender'] ?? 'Not set';
+    }
+    if (!context.mounted) return;
+
+    final nameController = TextEditingController();
+    final selected = <String>{};
+    String? error;
+    bool saving = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          final men = available.where((p) => selected.contains(p['uid']) && p['gender'] == 'Male').length;
+          final women = available.where((p) => selected.contains(p['uid']) && p['gender'] == 'Female').length;
+          return AlertDialog(
+            title: Text('Create Team'.tr),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: nameController,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(labelText: 'Team name'.tr, border: const OutlineInputBorder()),
+                  ),
+                  const SizedBox(height: 10),
+                  Text('${"Roster".tr}: ${rule.describe()}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                  Text('${"Selected".tr}: ${selected.length} (♂ $men · ♀ $women)',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  if (available.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text('Everyone who joined is already on a team. Invite more members first.'.tr,
+                          style: const TextStyle(color: Colors.grey)),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 300),
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: available.map((p) {
+                          final uid = p['uid'].toString();
+                          final gender = p['gender'] as String;
+                          return CheckboxListTile(
+                            dense: true,
+                            value: selected.contains(uid),
+                            title: Text(p['username'] ?? 'Player'),
+                            subtitle: Text(gender.tr, style: const TextStyle(fontSize: 11)),
+                            onChanged: (v) => setD(() => v == true ? selected.add(uid) : selected.remove(uid)),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12.5)),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Cancel'.tr)),
+              ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final roster = available
+                            .where((p) => selected.contains(p['uid']))
+                            .map((p) => {'uid': p['uid'], 'username': p['username'], 'gender': p['gender']})
+                            .toList();
+                        final validation = nameController.text.trim().isEmpty
+                            ? 'Please enter a team name.'.tr
+                            : validateRoster(system, roster);
+                        if (validation != null) {
+                          setD(() => error = validation);
+                          return;
+                        }
+                        setD(() => saving = true);
+                        try {
+                          await authService.createTournamentTeam(
+                            clubId: clubId,
+                            tournamentId: tournamentId,
+                            name: nameController.text,
+                            roster: roster,
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        } catch (e) {
+                          setD(() {
+                            error = '$e';
+                            saving = false;
+                          });
+                        }
+                      },
+                child: Text('Create'.tr),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    nameController.dispose();
   }
 
   void _confirmLeaveTournament(BuildContext context, AuthService authService) {
@@ -1443,20 +1723,25 @@ class TournamentDetailsPage extends StatelessWidget {
                 final winnerUid = data['winnerUid'] ?? '';
                 final loserUid = data['loserUid'] ?? '';
                 final scoreText = data['scoreText'] ?? 'Completed';
+                // Team ties store display names directly (team ids aren't user docs).
+                final String? presetWinner = data['winnerName'] as String?;
+                final String? presetLoser = data['loserName'] as String?;
 
                 return FutureBuilder<DocumentSnapshot>(
                   future: FirebaseFirestore.instance.collection('users').doc(winnerUid).get(),
                   builder: (context, winnerSnap) {
-                    final winnerName = winnerSnap.hasData && winnerSnap.data!.exists
-                        ? (winnerSnap.data!.data() as Map<String, dynamic>)['username'] ?? 'Winner'
-                        : 'Winner';
+                    final winnerName = presetWinner ??
+                        (winnerSnap.hasData && winnerSnap.data!.exists
+                            ? (winnerSnap.data!.data() as Map<String, dynamic>)['username'] ?? 'Winner'
+                            : 'Winner');
 
                     return FutureBuilder<DocumentSnapshot>(
                       future: FirebaseFirestore.instance.collection('users').doc(loserUid).get(),
                       builder: (context, loserSnap) {
-                        final loserName = loserSnap.hasData && loserSnap.data!.exists
-                            ? (loserSnap.data!.data() as Map<String, dynamic>)['username'] ?? 'Loser'
-                            : 'Loser';
+                        final loserName = presetLoser ??
+                            (loserSnap.hasData && loserSnap.data!.exists
+                                ? (loserSnap.data!.data() as Map<String, dynamic>)['username'] ?? 'Loser'
+                                : 'Loser');
 
                         return Card(
                           margin: const EdgeInsets.only(bottom: 8),
@@ -1813,7 +2098,8 @@ class TournamentDetailsPage extends StatelessWidget {
     );
   }
 
-  void _showStartTournamentDialog(BuildContext context, AuthService authService, Map<String, dynamic> data, int participantCount) {
+  void _showStartTournamentDialog(BuildContext context, AuthService authService, Map<String, dynamic> data, int participantCount, {List<String>? entryNames}) {
+    final bool isTeams = entryNames != null;
     int step = 0; // 0 = Review, 1 = Final Confirmation
     final List participants = List.from(data['participants'] ?? []);
     final String seedingMethod = data['seedingMethod'] ?? 'ITTF Seeded';
@@ -1831,26 +2117,32 @@ class TournamentDetailsPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (step == 0) ...[
-                  Text('${"Participants Ready".tr}: $participantCount', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text('${(isTeams ? "Teams Ready" : "Participants Ready").tr}: $participantCount', style: const TextStyle(fontWeight: FontWeight.bold)),
                   if (participantCount < 2)
                     Padding(
                       padding: const EdgeInsets.only(top: 8.0),
-                      child: Text('Warning: At least 2 participants are required to start.'.tr, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                      child: Text(
+                        (isTeams ? 'Warning: At least 2 teams are required to start.' : 'Warning: At least 2 participants are required to start.').tr,
+                        style: const TextStyle(color: Colors.red, fontSize: 12),
+                      ),
                     ),
                   const SizedBox(height: 12),
                   Text('${"Style".tr}: ${tournamentStyle.tr}'),
                   Text('${"Seeding".tr}: ${seedingMethod.tr}'),
                   Text('${"3rd Place Playoff".tr}: ${hasThirdPlacePlayoff ? "Enabled".tr : "Disabled".tr}'),
                   const SizedBox(height: 16),
-                  Text('Participants:'.tr, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text((isTeams ? 'Teams:' : 'Participants:').tr, style: const TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
                   SizedBox(
                     height: 120,
                     width: double.maxFinite,
                     child: ListView.builder(
                       shrinkWrap: true,
-                      itemCount: participants.length,
+                      itemCount: isTeams ? entryNames.length : participants.length,
                       itemBuilder: (context, index) {
+                        if (isTeams) {
+                          return Text('• ${entryNames[index]}', style: const TextStyle(fontSize: 13));
+                        }
                         final p = participants[index] as Map<String, dynamic>;
                         return Text('• ${p['username'] ?? 'Member'}', style: const TextStyle(fontSize: 13));
                       },
@@ -2704,6 +2996,9 @@ class _TournamentSettingsPageState extends State<TournamentSettingsPage> {
                   if (val != null) setState(() => _teamMatchSystem = val);
                 },
               ),
+              TeamFormatRulesButton(
+                system: _getValidTeamMatchSystem(widget.currentData['sport'] ?? 'Table Tennis', _teamType, _teamMatchSystem),
+              ),
             ],
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
@@ -2865,7 +3160,7 @@ class RoundRobinPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = ((tournamentData['name'] as String?) ?? 'Tournament').tr;
-    List participants = List.from(tournamentData['participants'] ?? []);
+    List participants = List.from(tournamentData['teamEntries'] ?? tournamentData['participants'] ?? []);
 
     return Scaffold(
       appBar: AppBar(title: Text('$name - ${'Round Robin'.tr}')),
@@ -2916,6 +3211,18 @@ class RoundRobinPage extends StatelessWidget {
               subtitle: Text('Tap to record result or play live match'.tr),
               trailing: const Icon(Icons.sports_tennis, color: Colors.blue),
               onTap: () {
+                if (openTeamTieIfApplicable(
+                  context: context,
+                  clubId: clubId,
+                  tournamentId: tournamentId,
+                  tournamentData: tournamentData,
+                  matchId: mId,
+                  p1Uid: p1Uid,
+                  p2Uid: p2Uid,
+                  roundName: 'Round Robin',
+                )) {
+                  return;
+                }
                 showMatchActionModal(
                   context: context,
                   clubId: clubId,
@@ -3120,7 +3427,8 @@ class TournamentBracketPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String name = ((tournamentData['name'] as String?) ?? 'Tournament').tr;
-    final List participants = List.from(tournamentData['participants'] ?? []);
+    // Team tournaments bracket teams (teamEntries) rather than individual sign-ups.
+    final List participants = List.from(tournamentData['teamEntries'] ?? tournamentData['participants'] ?? []);
     final String seedingMethod = tournamentData['seedingMethod'] ?? 'ITTF Seeded';
     final bool hasThirdPlace = tournamentData['hasThirdPlacePlayoff'] ?? true;
     final String style = tournamentData['tournamentStyle'] ?? 'Single Elimination';
@@ -3290,6 +3598,18 @@ class TournamentBracketPage extends StatelessWidget {
               onTap: !isReady
                   ? null
                   : () {
+                      if (openTeamTieIfApplicable(
+                        context: context,
+                        clubId: clubId,
+                        tournamentId: tournamentId,
+                        tournamentData: tournamentData,
+                        matchId: mId,
+                        p1Uid: p1Uid,
+                        p2Uid: p2Uid,
+                        roundName: roundTitle,
+                      )) {
+                        return;
+                      }
                       if (isCompletedMatch) {
                         _showCompletedMatchHistoryModal(context, matchData, p1Name, p2Name);
                       } else {
@@ -3507,6 +3827,18 @@ class TournamentBracketPage extends StatelessWidget {
         onTap: !isReady
             ? null
             : () {
+                if (openTeamTieIfApplicable(
+                  context: context,
+                  clubId: clubId,
+                  tournamentId: tournamentId,
+                  tournamentData: tournamentData,
+                  matchId: 'match_bronze',
+                  p1Uid: p1Uid,
+                  p2Uid: p2Uid,
+                  roundName: 'Bronze Match',
+                )) {
+                  return;
+                }
                 if (isCompletedMatch) {
                   _showCompletedMatchHistoryModal(context, data, p1Name, p2Name);
                 } else {
@@ -3554,6 +3886,56 @@ class TournamentBracketPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// For table tennis team tournaments with a playable format, opens the interactive
+/// team-tie screen for a bracket match and returns true. Otherwise returns false so
+/// the caller can fall back to the individual-match result modal.
+bool openTeamTieIfApplicable({
+  required BuildContext context,
+  required String clubId,
+  required String tournamentId,
+  required Map<String, dynamic> tournamentData,
+  required String matchId,
+  required String p1Uid,
+  required String p2Uid,
+  String roundName = '',
+}) {
+  final entries = List.from(tournamentData['teamEntries'] ?? [])
+      .map((e) => Map<String, dynamic>.from(e as Map))
+      .toList();
+  if (entries.isEmpty) return false;
+  if ((tournamentData['sport'] ?? 'Table Tennis') != 'Table Tennis') return false;
+
+  final String? system = tournamentData['teamMatchSystem'] as String?;
+  if (tieKindFor(system) == TieKind.unsupported) return false;
+
+  Map<String, dynamic>? find(String uid) {
+    for (final e in entries) {
+      if (e['uid'] == uid) return e;
+    }
+    return null;
+  }
+
+  final team1 = find(p1Uid);
+  final team2 = find(p2Uid);
+  if (team1 == null || team2 == null) return false;
+
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => TeamTiePage(
+        clubId: clubId,
+        tournamentId: tournamentId,
+        matchId: matchId,
+        system: system!,
+        team1: team1,
+        team2: team2,
+        roundName: roundName,
+      ),
+    ),
+  );
+  return true;
 }
 
 void showMatchActionModal({

@@ -727,9 +727,31 @@ class AuthService {
     if (!doc.exists) throw 'Tournament not found.';
 
     final data = doc.data() as Map<String, dynamic>;
-    List participants = List.from(data['participants'] ?? []);
-    if (participants.length < 2) {
-      throw 'At least 2 participants are required to start a tournament.';
+    final bool isTeamTournament = (data['teamType'] ?? 'none') != 'none';
+    final List originalParticipants = List.from(data['participants'] ?? []);
+
+    // Bracket entries: individual participants, or whole teams for team tournaments.
+    List participants;
+    if (isTeamTournament) {
+      final teamsSnap = await docRef.collection('teams').get();
+      participants = teamsSnap.docs.map((t) {
+        final td = t.data();
+        return {
+          'uid': 'team_${t.id}',
+          'username': td['name'] ?? 'Team',
+          'teamId': t.id,
+          'roster': td['roster'] ?? [],
+          'isTeam': true,
+        };
+      }).toList();
+      if (participants.length < 2) {
+        throw 'At least 2 teams are required to start a team tournament.';
+      }
+    } else {
+      participants = List.from(originalParticipants);
+      if (participants.length < 2) {
+        throw 'At least 2 participants are required to start a tournament.';
+      }
     }
 
     if (seedingMethod == 'Random') {
@@ -779,7 +801,9 @@ class AuthService {
       'isStarted': true,
       'seedingMethod': seedingMethod,
       'hasThirdPlacePlayoff': hasThirdPlacePlayoff,
-      'participants': participants,
+      // Individual sign-ups stay in `participants`; teams go in `teamEntries`.
+      'participants': isTeamTournament ? originalParticipants : participants,
+      if (isTeamTournament) 'teamEntries': participants,
       'bracketSize': m,
       'totalRounds': totalRounds,
       'startedAt': FieldValue.serverTimestamp(),
@@ -847,6 +871,55 @@ class AuthService {
     }
 
     await batch.commit();
+  }
+
+  // --- Team Tournament Rosters ---
+
+  /// Creates a team in a team tournament. [roster] entries are `{uid, username, gender}`.
+  Future<void> createTournamentTeam({
+    required String clubId,
+    required String tournamentId,
+    required String name,
+    required List<Map<String, dynamic>> roster,
+  }) async {
+    final tourRef = _db.collection('clubs').doc(clubId).collection('tournaments').doc(tournamentId);
+    final tourDoc = await tourRef.get();
+    if (tourDoc.data()?['isStarted'] == true) throw 'Teams can\'t be changed after the tournament has started.';
+
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) throw 'Please enter a team name.';
+
+    final existing = await tourRef.collection('teams').get();
+    final takenUids = <String>{};
+    for (final t in existing.docs) {
+      if ((t.data()['name'] ?? '').toString().toLowerCase() == trimmed.toLowerCase()) {
+        throw 'A team named "$trimmed" already exists.';
+      }
+      for (final p in List.from(t.data()['roster'] ?? [])) {
+        takenUids.add((p as Map)['uid'].toString());
+      }
+    }
+    for (final p in roster) {
+      if (takenUids.contains(p['uid'])) throw '${p['username']} is already on another team.';
+    }
+
+    await tourRef.collection('teams').add({
+      'name': trimmed,
+      'roster': roster,
+      'createdBy': currentUser?.uid,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> deleteTournamentTeam({
+    required String clubId,
+    required String tournamentId,
+    required String teamId,
+  }) async {
+    final tourRef = _db.collection('clubs').doc(clubId).collection('tournaments').doc(tournamentId);
+    final tourDoc = await tourRef.get();
+    if (tourDoc.data()?['isStarted'] == true) throw 'Teams can\'t be changed after the tournament has started.';
+    await tourRef.collection('teams').doc(teamId).delete();
   }
 
   Future<void> joinTournament({
@@ -2146,6 +2219,9 @@ class AuthService {
     int pointsAwarded = 100,
     List<Map<String, dynamic>>? logs,
     List<Map<String, dynamic>>? setSummaries,
+    // Display names for entries that aren't club members (e.g. teams in team tournaments)
+    String? winnerDisplayName,
+    String? loserDisplayName,
   }) async {
     final matchRef = _db
         .collection('clubs')
@@ -2187,6 +2263,8 @@ class AuthService {
       'completedAt': FieldValue.serverTimestamp(),
       'logs':? logs,
       'setSummaries':? setSummaries,
+      'winnerName':? winnerDisplayName,
+      'loserName':? loserDisplayName,
     }, SetOptions(merge: true));
 
     if (!isBye) {
@@ -2298,8 +2376,8 @@ class AuthService {
           final int matchNum = int.tryParse(parts[2].replaceAll('m', '')) ?? 1;
           final int totalRounds = (tourData['totalRounds'] as num?)?.toInt() ?? 3;
 
-          final String winnerName = winnerData['username'] ?? 'Winner';
-          final String loserName = loserData['username'] ?? 'Loser';
+          final String winnerName = winnerDisplayName ?? winnerData['username'] ?? 'Winner';
+          final String loserName = loserDisplayName ?? loserData['username'] ?? 'Loser';
 
           if (roundNum >= totalRounds) {
             batch.update(tourRef, {
@@ -2358,7 +2436,7 @@ class AuthService {
       }
 
       if (matchId == 'match_bronze') {
-        final String winnerName = winnerData['username'] ?? '3rd Place Winner';
+        final String winnerName = winnerDisplayName ?? winnerData['username'] ?? '3rd Place Winner';
         batch.update(tourRef, {
           'thirdPlaceUid': winnerUid,
           'thirdPlaceName': winnerName,
@@ -2465,10 +2543,8 @@ class AuthService {
 
     final batch = _db.batch();
 
-    for (var uidObj in participantUids) {
-      final String uid = uidObj.toString();
-      if (uid.isEmpty || uid == 'BYE') continue;
-
+    // Placement points for one bracket entry (a player, or a team in team tournaments).
+    int pointsFor(String uid) {
       int maxRoundWon = userHighestRoundWon[uid] ?? 0;
       int maxRoundPlayed = userHighestRoundPlayed[uid] ?? 1;
 
@@ -2516,10 +2592,33 @@ class AuthService {
         }
       }
 
-      final memberRef = _db.collection('clubs').doc(clubId).collection('members').doc(uid);
-      batch.set(memberRef, {
-        category: FieldValue.increment(pointsToAward),
-      }, SetOptions(merge: true));
+      return pointsToAward;
+    }
+
+    final List teamEntries = List.from(tourData['teamEntries'] ?? []);
+    if (teamEntries.isNotEmpty) {
+      // Team tournament: every roster member receives their team's placement points.
+      for (final entryObj in teamEntries) {
+        final entry = Map<String, dynamic>.from(entryObj as Map);
+        final int pts = pointsFor(entry['uid'].toString());
+        for (final memberObj in List.from(entry['roster'] ?? [])) {
+          final String memberUid = (memberObj as Map)['uid']?.toString() ?? '';
+          if (memberUid.isEmpty) continue;
+          final memberRef = _db.collection('clubs').doc(clubId).collection('members').doc(memberUid);
+          batch.set(memberRef, {
+            'points_open_teams': FieldValue.increment(pts),
+          }, SetOptions(merge: true));
+        }
+      }
+    } else {
+      for (var uidObj in participantUids) {
+        final String uid = uidObj.toString();
+        if (uid.isEmpty || uid == 'BYE') continue;
+        final memberRef = _db.collection('clubs').doc(clubId).collection('members').doc(uid);
+        batch.set(memberRef, {
+          category: FieldValue.increment(pointsFor(uid)),
+        }, SetOptions(merge: true));
+      }
     }
 
     batch.update(tourRef, {

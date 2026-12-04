@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:aurum/home.dart';
+import 'package:aurum/main_shell.dart';
 import 'package:aurum/auth_service.dart';
 import 'package:aurum/language_service.dart';
 import 'package:aurum/ui_helpers.dart';
@@ -103,7 +103,7 @@ class _SignUpState extends State<SignUp> {
         );
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (context) => const Home()),
+          MaterialPageRoute(builder: (context) => const MainShell()),
         );
       } else {
         if (!mounted) return;
@@ -124,7 +124,7 @@ class _SignUpState extends State<SignUp> {
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (context) => const Home()),
+        MaterialPageRoute(builder: (context) => const MainShell()),
       );
     } else {
       if (!mounted) return;

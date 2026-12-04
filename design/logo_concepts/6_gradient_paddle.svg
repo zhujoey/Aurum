@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Concept 6 (v2): Gradient Paddle — vivid corner-glow gradient tile, single-stroke
+       white paddle glyph with a gleam, and the ball as the solid accent dot mid-flight. -->
+  <defs>
+    <!-- Radial glow from the bottom-left corner: sunlit gold → amber → coral → deep rose -->
+    <radialGradient id="bg" cx="0.18" cy="1.08" r="1.25">
+      <stop offset="0" stop-color="#FFE27A"/>
+      <stop offset="0.22" stop-color="#FFB833"/>
+      <stop offset="0.48" stop-color="#FF7B3A"/>
+      <stop offset="0.74" stop-color="#F0476A"/>
+      <stop offset="1" stop-color="#B92D6B"/>
+    </radialGradient>
+    <!-- Soft top sheen for a little depth -->
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Ball trail fades out toward the paddle -->
+    <linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="336" y1="166" x2="366" y2="134">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.75"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Tile -->
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="116" fill="url(#sheen)"/>
+  <rect x="3" y="3" width="506" height="506" rx="113" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="6"/>
+
+  <!-- Paddle: drawn upright around (0,0), then placed and tilted -->
+  <g transform="translate(248 268) rotate(-38)" fill="none" stroke="#FFFFFF"
+     stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <!-- One continuous outline: blade arc flows straight into the handle -->
+    <path d="M22 57.5
+             A100 100 0 1 0 -22 57.5
+             L-22 136
+             Q-22 162 0 162
+             Q22 162 22 136
+             Z"/>
+    <!-- Gleam on the rubber -->
+    <path d="M-58.3 -61.2 A62 62 0 0 1 10.8 -101.1" stroke-width="18"/>
+  </g>
+
+  <!-- Ball + motion trail -->
+  <path d="M336 166 Q350 142 366 134" fill="none" stroke="url(#trail)" stroke-width="12" stroke-linecap="round"/>
+  <circle cx="392" cy="122" r="30" fill="#FFFFFF"/>
+</svg>

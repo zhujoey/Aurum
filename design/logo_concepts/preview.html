@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Aurum — Logo Concepts</title>
+<style>
+  body { margin: 0; padding: 40px; background: #f2f2f2; font-family: -apple-system, Segoe UI, Roboto, sans-serif; color: #111; }
+  h1 { margin: 0 0 6px; font-size: 28px; }
+  p.sub { margin: 0 0 32px; color: #666; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; }
+  .card { background: #fff; border-radius: 24px; padding: 24px; box-shadow: 0 6px 24px rgba(0,0,0,.06); }
+  .card img.big { width: 100%; border-radius: 22%; display: block; }
+  .sizes { display: flex; align-items: flex-end; gap: 14px; margin: 18px 0 8px; }
+  .sizes img { border-radius: 22%; }
+  h2 { margin: 14px 0 4px; font-size: 18px; }
+  .desc { color: #555; font-size: 14px; line-height: 1.45; margin: 0; }
+  .dark { background: #000; color: #eee; }
+  .dark .card { background: #111; box-shadow: none; }
+  .dark .desc, .dark p.sub { color: #999; }
+  button { border: 0; border-radius: 12px; padding: 8px 14px; font-weight: 600; cursor: pointer; margin-bottom: 24px; }
+</style>
+</head>
+<body>
+<h1>Aurum logo concepts</h1>
+<p class="sub">Each shown large plus at real icon sizes (64 / 48 / 32 px) to check legibility.</p>
+<button onclick="document.body.classList.toggle('dark')">Toggle dark background</button>
+<div class="grid" id="grid"></div>
+<script>
+  const concepts = [
+    ['10_golden_spin.svg', '10 · Golden Spin ★ new', 'A golden-ratio spiral (Aurum = gold, φ ≈ 1.618) unwinding into a ball — spin, a ball\'s curving flight, and steady growth. One stroke, one dot.'],
+    ['11_golden_spin_light.svg', '11 · Golden Spin (light)', 'Same mark on warm ivory with a charcoal spiral and gold ball, for light mode / the light launcher icon.'],
+    ['1_paddle_monogram.svg', '1 · Paddle Monogram', 'A tilted gold paddle with an "A" cut out of the blade and a ball flying off. Says table tennis immediately; most literal of the five.'],
+    ['2_element_au.svg', '2 · Element Au', 'Aurum is Latin for gold: chemical symbol Au, number 79. A periodic-table tile with a ball orbiting like an electron. Clever, brandable, multi-sport.'],
+    ['3_orbit_a.svg', '3 · Orbit "a"', 'A geometric lowercase "a" whose bowl is a spin path, with the ball breaking out of it. Friendly and modern; strongest at tiny sizes.'],
+    ['4_victory_crest.svg', '4 · Victory Crest', 'A shield, laurels and a star around an "A". Leans into tournaments, rankings and clubs; feels premium and competitive.'],
+    ['5_net_peak.svg', '5 · Net Peak', 'A bold "A" whose crossbar is a net, with the ball at the top of its bounce. Minimal and sporty; a good middle ground.'],
+    ['6_gradient_paddle.svg', '6 · Gradient Paddle', 'Instagram-style: vivid gold→amber→coral gradient tile, white outline paddle, and the ball as the solid accent dot.'],
+    ['8_ring_paddle.svg', '8 · Ring Paddle', 'Flat segmented-ring style: the paddle blade is a thick ring split into white + mint segments, a pale-green handle in the gap, and the ball as the center mark.'],
+    ['9_ring_badge.svg', '9 · Ring Badge', 'Handle-free version of #8, centered. Clean app icon; pair it with #8 for the splash screen.'],
+    ['7_gradient_glyph_dark.svg', '7 · Gradient Paddle (dark)', 'Same glyph with the gradient in the strokes on pure black — matches the app\'s black dark mode.'],
+  ];
+  const grid = document.getElementById('grid');
+  for (const [file, title, desc] of concepts) {
+    grid.insertAdjacentHTML('beforeend', `
+      <div class="card">
+        <img class="big" src="${file}" alt="${title}">
+        <div class="sizes">
+          <img src="${file}" width="64" height="64" alt="">
+          <img src="${file}" width="48" height="48" alt="">
+          <img src="${file}" width="32" height="32" alt="">
+        </div>
+        <h2>${title}</h2>
+        <p class="desc">${desc}</p>
+      </div>`);
+  }
+</script>
+</body>
+</html>

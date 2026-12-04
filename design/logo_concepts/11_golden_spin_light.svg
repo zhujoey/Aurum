@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Concept 11: Golden Spin (light) — same mark on warm ivory, for light mode
+       and the light launcher icon. Charcoal spiral, gold ball. -->
+  <defs>
+    <radialGradient id="ball" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#FFE7A3"/>
+      <stop offset="1" stop-color="#C08A2C"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="116" fill="#F7F1E6"/>
+
+  <g transform="translate(233.5 159) scale(1.7)">
+    <path d="M10 10
+             A16 16 0 0 1 -6 26
+             A26 26 0 0 1 -32 0
+             A42 42 0 0 1 10 -42
+             A68 68 0 0 1 78 26
+             A110 110 0 0 1 -32 136"
+          fill="none" stroke="#17181B" stroke-width="15" stroke-linecap="round"/>
+    <circle cx="-32" cy="136" r="20" fill="url(#ball)"/>
+  </g>
+</svg>

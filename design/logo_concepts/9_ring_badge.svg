@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Concept 9 (v2): Ring Badge — handle-free companion to #8, centered.
+       Use as the app icon; #8 for splash / marketing. -->
+  <defs>
+    <linearGradient id="mint" gradientUnits="userSpaceOnUse" x1="270" y1="116" x2="270" y2="396">
+      <stop offset="0" stop-color="#4CEFA6"/>
+      <stop offset="1" stop-color="#14B56A"/>
+    </linearGradient>
+    <linearGradient id="white" gradientUnits="userSpaceOnUse" x1="240" y1="116" x2="140" y2="360">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D9E4DF"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="0.36" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#8CF7C6"/>
+      <stop offset="0.5" stop-color="#26D683"/>
+      <stop offset="1" stop-color="#119E5B"/>
+    </radialGradient>
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="256" cy="256" r="220">
+      <stop offset="0" stop-color="#22D37F" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#22D37F" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="116" fill="#000000"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+
+  <!-- Same ring as #8, re-centered at (256,256) -->
+  <g fill="none" stroke-width="44" stroke-linecap="butt">
+    <path d="M160.5 325.4 A118 118 0 0 1 241.6 138.9" stroke="url(#white)"/>
+    <path d="M270.4 138.9 A118 118 0 0 1 374.0 258.1" stroke="url(#mint)"/>
+    <path d="M370.0 286.6 A118 118 0 0 1 186.6 351.5" stroke="url(#mint)"/>
+  </g>
+
+  <circle cx="256" cy="256" r="46" fill="url(#ball)"/>
+  <ellipse cx="240" cy="238" rx="13" ry="8" fill="#FFFFFF" fill-opacity="0.6" transform="rotate(-35 240 238)"/>
+</svg>

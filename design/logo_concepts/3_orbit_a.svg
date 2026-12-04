@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Concept 3: Orbit "a" — a geometric lowercase "a" whose bowl is a ball's spin path,
+       with the ball itself flying off the top. Modern, friendly, works tiny. -->
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FCE9A8"/>
+      <stop offset="0.5" stop-color="#E2B04A"/>
+      <stop offset="1" stop-color="#9C6B1E"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#0B0B0C"/>
+
+  <!-- bowl of the "a" (open at top-right where the ball exits) -->
+  <path d="M330 220 A100 100 0 1 0 330 330" fill="none" stroke="url(#gold)" stroke-width="48" stroke-linecap="round"/>
+  <!-- stem -->
+  <line x1="350" y1="190" x2="350" y2="380" stroke="url(#gold)" stroke-width="48" stroke-linecap="round"/>
+
+  <!-- ball + spin trail -->
+  <path d="M300 168 Q340 120 392 112" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="414" cy="108" r="30" fill="#FFFFFF"/>
+</svg>

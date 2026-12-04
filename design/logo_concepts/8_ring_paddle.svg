@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Concept 8 (v2): Ring Paddle — segmented-ring blade (white + mint), sculpted
+       handle with grip bands, and a glossy ball as the center mark. -->
+  <defs>
+    <!-- Mint segments: brighter at the top, deeper at the bottom -->
+    <linearGradient id="mint" gradientUnits="userSpaceOnUse" x1="300" y1="86" x2="300" y2="366">
+      <stop offset="0" stop-color="#4CEFA6"/>
+      <stop offset="1" stop-color="#14B56A"/>
+    </linearGradient>
+    <!-- White segment: faint cool falloff so it isn't paper-flat -->
+    <linearGradient id="white" gradientUnits="userSpaceOnUse" x1="270" y1="86" x2="170" y2="330">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D9E4DF"/>
+    </linearGradient>
+    <!-- Handle: pale where it meets the blade, richer toward the end (local x axis) -->
+    <linearGradient id="handle" gradientUnits="userSpaceOnUse" x1="-60" y1="0" x2="60" y2="0">
+      <stop offset="0" stop-color="#C9F3C0"/>
+      <stop offset="1" stop-color="#6CC46A"/>
+    </linearGradient>
+    <!-- Ball: lit from the upper-left -->
+    <radialGradient id="ball" cx="0.36" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#8CF7C6"/>
+      <stop offset="0.5" stop-color="#26D683"/>
+      <stop offset="1" stop-color="#119E5B"/>
+    </radialGradient>
+    <!-- Soft mint glow behind the ring -->
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="286" cy="226" r="210">
+      <stop offset="0" stop-color="#22D37F" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#22D37F" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="116" fill="#000000"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+
+  <!-- Ring: center (286,226), r=118, stroke 44. Angles clockwise from 12 o'clock.
+       white 234°→353° · mint 7°→91° · mint 105°→216°
+       gaps: 14° top, 14° right, 18° lower-left (handle) -->
+  <g fill="none" stroke-width="44" stroke-linecap="butt">
+    <path d="M190.5 295.4 A118 118 0 0 1 271.6 108.9" stroke="url(#white)"/>
+    <path d="M300.4 108.9 A118 118 0 0 1 404.0 228.1" stroke="url(#mint)"/>
+    <path d="M400.0 256.6 A118 118 0 0 1 216.6 321.5" stroke="url(#mint)"/>
+  </g>
+
+  <!-- Handle: centered on the 225° diagonal, 120 long × 50 wide -->
+  <g transform="translate(134.7 377.3) rotate(135)">
+    <rect x="-60" y="-25" width="120" height="50" rx="12" fill="url(#handle)"/>
+    <!-- grip bands -->
+    <rect x="14" y="-25" width="7" height="50" fill="#000000" fill-opacity="0.16"/>
+    <rect x="32" y="-25" width="7" height="50" fill="#000000" fill-opacity="0.16"/>
+    <!-- highlight on the upper-left edge (local +y points up-left after rotate(135)) -->
+    <rect x="-54" y="15" width="108" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.35"/>
+  </g>
+
+  <!-- Ball -->
+  <circle cx="286" cy="226" r="46" fill="url(#ball)"/>
+  <ellipse cx="270" cy="208" rx="13" ry="8" fill="#FFFFFF" fill-opacity="0.6" transform="rotate(-35 270 208)"/>
+</svg>

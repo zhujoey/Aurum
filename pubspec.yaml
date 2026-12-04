@@ -45,6 +45,8 @@ dependencies:
   http: ^1.2.0
   flutter_native_splash: ^2.4.4
   flutter_dynamic_icon_plus: ^1.2.1
+  geolocator: ^14.1.2
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

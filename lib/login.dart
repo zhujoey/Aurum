@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:aurum/home.dart';
+import 'package:aurum/main_shell.dart';
 import 'package:aurum/signup.dart';
 import 'package:aurum/auth_service.dart';
 import 'package:aurum/language_service.dart';
@@ -96,7 +96,7 @@ class _LoginState extends State<Login> {
         if (!mounted) return;
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (context) => const Home()),
+          MaterialPageRoute(builder: (context) => const MainShell()),
         );
       } else {
         if (!mounted) return;
@@ -123,7 +123,7 @@ class _LoginState extends State<Login> {
         if (!mounted) return;
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (context) => const Home()),
+          MaterialPageRoute(builder: (context) => const MainShell()),
         );
       } else {
         if (!mounted) return;
