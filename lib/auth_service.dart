@@ -155,9 +155,14 @@ class AuthService {
     }
   }
 
+  /// Firebase error code from the last failed [signIn] (e.g. `invalid-credential`,
+  /// `network-request-failed`), so the login screen can explain what went wrong.
+  String? lastSignInErrorCode;
+
   // Sign in with email and password
   Future<User?> signIn(String email, String password) async {
     _ignoreSessionCheck = true;
+    lastSignInErrorCode = null;
     try {
       UserCredential result = await _auth.signInWithEmailAndPassword(
         email: email, 
@@ -165,8 +170,14 @@ class AuthService {
       );
       await syncUserData(result.user, isLogin: true);
       return result.user;
+    } on FirebaseAuthException catch (e) {
+      debugPrint('Email sign-in failed: ${e.code} ${e.message}');
+      lastSignInErrorCode = e.code;
+      _ignoreSessionCheck = false;
+      return null;
     } catch (e) {
-      debugPrint(e.toString());
+      debugPrint('Email sign-in failed: $e');
+      lastSignInErrorCode = 'unknown';
       _ignoreSessionCheck = false;
       return null;
     }

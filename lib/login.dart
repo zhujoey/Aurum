@@ -80,6 +80,29 @@ class _LoginState extends State<Login> {
     }
   }
 
+  /// Turns a Firebase sign-in error code into a message that says what to do.
+  String _loginErrorMessage(String? code) {
+    switch (code) {
+      case 'invalid-credential':
+      case 'wrong-password':
+      case 'user-not-found':
+      case 'INVALID_LOGIN_CREDENTIALS':
+        return 'Email or password is incorrect. If you signed up with Google, use "Sign in with Google" or tap "Forgot Password?" to set a password.'.tr;
+      case 'invalid-email':
+        return 'That email address doesn\'t look right. Check for typos or extra spaces.'.tr;
+      case 'user-disabled':
+        return 'This account has been disabled. Contact the app admin.'.tr;
+      case 'too-many-requests':
+        return 'Too many attempts. Wait a few minutes, or tap "Forgot Password?" to reset it.'.tr;
+      case 'network-request-failed':
+        return 'No internet connection. Check Wi-Fi/data (on the emulator, check its network) and try again.'.tr;
+      case 'operation-not-allowed':
+        return 'Email sign-in is turned off for this app (Firebase console → Authentication → Sign-in method).'.tr;
+      default:
+        return '${"Login failed".tr} (${code ?? "unknown"}). ${"Please try again.".tr}';
+    }
+  }
+
   void _handleLogin() async {
     if (_formKey.currentState!.validate()) {
       setState(() => _isLoading = true);
@@ -103,7 +126,10 @@ class _LoginState extends State<Login> {
         if (!mounted) return;
         setState(() => _isLoading = false);
         _showAppSnackBar(context, 
-          SnackBar(content: Text('Login failed. Check your email/password.'.tr)),
+          SnackBar(
+            content: Text(_loginErrorMessage(_authService.lastSignInErrorCode)),
+            duration: const Duration(seconds: 6),
+          ),
         );
       }
     }
