@@ -47,6 +47,7 @@ dependencies:
   flutter_dynamic_icon_plus: ^1.2.1
   geolocator: ^14.1.2
   url_launcher: ^6.3.3
+  wakelock_plus: ^1.8.0
 
 dev_dependencies:
   flutter_test:

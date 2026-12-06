@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:aurum/main_shell.dart';
 import 'package:aurum/signup.dart';
+import 'package:aurum/quick_play.dart';
 import 'package:aurum/auth_service.dart';
 import 'package:aurum/language_service.dart';
 import 'package:aurum/ui_helpers.dart';
@@ -327,6 +328,23 @@ class _LoginState extends State<Login> {
                               child: Text('Sign Up'.tr),
                             ),
                           ],
+                        ),
+                        const SizedBox(height: 8),
+                        // Score a game right away — no account needed.
+                        FilledButton.tonalIcon(
+                          onPressed: () {
+                            UIHelpers.hapticDoublePulse();
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (context) => const QuickPlaySetupPage()),
+                            );
+                          },
+                          icon: const Icon(Icons.bolt_rounded),
+                          label: Text('Quick Play — no account needed'.tr),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
                         ),
                       ],
                     ),

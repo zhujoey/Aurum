@@ -106,7 +106,7 @@ List<DropdownMenuItem<String>> _getTeamMatchSystemItems(String sport, String tea
         ),
         DropdownMenuItem(
           value: kIttfMixedTeamWorldCup2026,
-          child: Text('ITTF Mixed Team World Cup (2026 · first to 8 games)'.tr, overflow: TextOverflow.ellipsis),
+          child: Text('Mixed Team (Race to 8 Games) · ITTF Mixed Team World Cup'.tr, overflow: TextOverflow.ellipsis),
         ),
       ];
     } else {
@@ -118,6 +118,26 @@ List<DropdownMenuItem<String>> _getTeamMatchSystemItems(String sport, String tea
         DropdownMenuItem(
           value: kIttfChampionships,
           child: Text('ITTF Championships (Best-of-5)'.tr, overflow: TextOverflow.ellipsis),
+        ),
+        DropdownMenuItem(
+          value: kFourSinglesOneDoubles,
+          child: Text('4 Singles + 1 Doubles (Best of 5)'.tr, overflow: TextOverflow.ellipsis),
+        ),
+        DropdownMenuItem(
+          value: kFiveSingles,
+          child: Text('5 Singles (Best of 5)'.tr, overflow: TextOverflow.ellipsis),
+        ),
+        DropdownMenuItem(
+          value: kSixSinglesOneDoubles,
+          child: Text('6 Singles + 1 Doubles (Best of 7)'.tr, overflow: TextOverflow.ellipsis),
+        ),
+        DropdownMenuItem(
+          value: kNineSingles,
+          child: Text('9 Singles (Best of 9)'.tr, overflow: TextOverflow.ellipsis),
+        ),
+        DropdownMenuItem(
+          value: kMltt,
+          child: Text('MLTT (21 Team Points)'.tr, overflow: TextOverflow.ellipsis),
         ),
         DropdownMenuItem(
           value: 'Swaythling Cup (5 Singles)',
@@ -448,6 +468,9 @@ class _ClubTournamentsView extends StatelessWidget {
     final r32PointsController = TextEditingController(text: '45');
     final r64PointsController = TextEditingController(text: '15');
     String selectedPreset = 'Major Tournament (1000 Pts)';
+    // Defaults to the club's sport, but any supported sport can be chosen.
+    const sportOptions = ['Table Tennis', 'Badminton', 'Tennis', 'Pickleball'];
+    String selectedSport = sportOptions.contains(clubSport) ? clubSport : 'Table Tennis';
     String tournamentCategory = 'individual';
     String selectedStyle = 'Single Elimination';
     String selectedSinglesType = 'everyone';
@@ -768,18 +791,18 @@ class _ClubTournamentsView extends StatelessWidget {
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
-                    initialValue: _getValidTeamMatchSystem(clubSport, selectedTeamType, selectedTeamMatchSystem),
+                    initialValue: _getValidTeamMatchSystem(selectedSport, selectedTeamType, selectedTeamMatchSystem),
                     decoration: InputDecoration(
                       labelText: 'Team Match System Format'.tr,
                       border: const OutlineInputBorder(),
                     ),
-                    items: _getTeamMatchSystemItems(clubSport, selectedTeamType),
+                    items: _getTeamMatchSystemItems(selectedSport, selectedTeamType),
                     onChanged: (val) {
                       if (val != null) setDialogState(() => selectedTeamMatchSystem = val);
                     },
                   ),
                   TeamFormatRulesButton(
-                    system: _getValidTeamMatchSystem(clubSport, selectedTeamType, selectedTeamMatchSystem),
+                    system: _getValidTeamMatchSystem(selectedSport, selectedTeamType, selectedTeamMatchSystem),
                   ),
                 ],
                 const SizedBox(height: 16),
@@ -814,11 +837,28 @@ class _ClubTournamentsView extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 16),
-                ListTile(
-                  leading: UIHelpers.getSportIconWidget(clubSport, size: 24, color: Colors.blue),
-                  title: Text('Sport'.tr),
-                  subtitle: Text(clubSport.tr),
-                  contentPadding: EdgeInsets.zero,
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: selectedSport,
+                  decoration: InputDecoration(
+                    labelText: 'Sport'.tr,
+                    border: const OutlineInputBorder(),
+                    prefixIcon: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: UIHelpers.getSportIconWidget(selectedSport, size: 22),
+                    ),
+                  ),
+                  items: sportOptions
+                      .map((s) => DropdownMenuItem(value: s, child: Text(s.tr, overflow: TextOverflow.ellipsis)))
+                      .toList(),
+                  onChanged: (val) {
+                    if (val == null) return;
+                    setDialogState(() {
+                      selectedSport = val;
+                      // Keep the team format valid for the new sport.
+                      selectedTeamMatchSystem = _getValidTeamMatchSystem(val, selectedTeamType, selectedTeamMatchSystem);
+                    });
+                  },
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -904,7 +944,7 @@ class _ClubTournamentsView extends StatelessWidget {
                     clubId: clubId,
                     name: name,
                     description: description,
-                    sport: clubSport,
+                    sport: selectedSport,
                     isOpen: isOpen,
                     rankingPoints: points,
                     tournamentStyle: selectedStyle,
@@ -912,7 +952,7 @@ class _ClubTournamentsView extends StatelessWidget {
                     singlesType: selectedSinglesType,
                     doublesType: selectedDoublesType,
                     teamType: selectedTeamType,
-                    teamMatchSystem: selectedTeamMatchSystem,
+                    teamMatchSystem: _getValidTeamMatchSystem(selectedSport, selectedTeamType, selectedTeamMatchSystem),
                     pointsExpiration: selectedPointsExpiration == 'custom'
                         ? 'custom_${customExpirationController.text.trim()}'
                         : selectedPointsExpiration,
@@ -4276,7 +4316,24 @@ void showMatchActionModal({
                       onPressed: () {
                         Navigator.pop(context);
                         final bool keepTimers = tournamentData['keepRunningTimers'] ?? true;
-                        final String liveMatchId = 'tour_${tournamentId}_$matchId';
+                        // Must include the club id: scoreboards parse tour_<club>_<tournament>_<match>.
+                        final String liveMatchId = AuthService.liveTournamentMatchId(clubId, tournamentId, matchId);
+
+                        // Make sure the match doc carries both players' uids so the scoreboard
+                        // can record the result (round-robin fixtures have no doc until then).
+                        FirebaseFirestore.instance
+                            .collection('clubs')
+                            .doc(clubId)
+                            .collection('tournaments')
+                            .doc(tournamentId)
+                            .collection('matches')
+                            .doc(matchId)
+                            .set({
+                          'p1Uid': p1Uid,
+                          'p1Name': p1Name,
+                          'p2Uid': p2Uid,
+                          'p2Name': p2Name,
+                        }, SetOptions(merge: true));
 
                         if (sport == 'Table Tennis') {
                           Navigator.push(

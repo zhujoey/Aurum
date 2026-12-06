@@ -8,6 +8,7 @@ import 'tennis/tennis_setup.dart';
 import 'pickleball/pickleball_setup.dart';
 import 'package:aurum/ui_helpers.dart';
 import 'package:aurum/language_service.dart';
+import 'package:aurum/quick_play.dart';
 
 class NewMatch extends StatelessWidget {
   const NewMatch({super.key});
@@ -36,6 +37,14 @@ class NewMatch extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.all(16.0),
                   children: [
+                    _buildQuickPlayCard(context),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, bottom: 12, left: 4),
+                      child: Text(
+                        'Full match (official rules, invites & stats)'.tr,
+                        style: TextStyle(fontWeight: FontWeight.w700, color: Theme.of(context).hintColor),
+                      ),
+                    ),
                     _buildSportCard(
                       context,
                       'Table Tennis',
@@ -95,6 +104,42 @@ class NewMatch extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildQuickPlayCard(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return PressableCard(
+      onTap: () {
+        UIHelpers.hapticDoublePulse();
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const QuickPlaySetupPage()));
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [accent, Color.lerp(accent, Colors.black, 0.45)!],
+          ),
+        ),
+        child: Row(children: [
+          const Icon(Icons.bolt_rounded, color: Colors.white, size: 40),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Quick Play'.tr,
+                  style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 2),
+              Text('Two names, tap to score. No sign-in, no setup.'.tr,
+                  style: const TextStyle(color: Colors.white70, fontSize: 13)),
+            ]),
+          ),
+          const Icon(Icons.arrow_forward_rounded, color: Colors.white),
+        ]),
+      ),
     );
   }
 

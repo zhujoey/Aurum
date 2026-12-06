@@ -8,6 +8,7 @@ import 'package:aurum/tournaments.dart';
 import 'package:aurum/rankings.dart';
 import 'package:aurum/places.dart';
 import 'package:aurum/main_shell.dart';
+import 'package:aurum/quick_play.dart';
 import 'package:aurum/language_service.dart';
 import 'package:aurum/theme_service.dart';
 import 'package:aurum/widgets/user_avatar.dart';
@@ -351,7 +352,10 @@ class _HomeState extends State<Home> {
       stream: _authService.myActiveMatches,
       builder: (context, snap) {
         final active = snap.hasData && snap.data!.docs.isNotEmpty;
-        void open() => _go(AppTab.match, const NewMatch());
+        // No live match → straight into Quick Play (fastest path). Active match → resume it.
+        void open() => active
+            ? _go(AppTab.match, const NewMatch())
+            : UIHelpers.smoothPush(context, const QuickPlaySetupPage());
 
         return PressableCard(
           onTap: () {
@@ -418,8 +422,8 @@ class _HomeState extends State<Home> {
                     ),
                     const Spacer(),
                     _heroPill(
-                      title: (active ? 'Resume match' : 'Start a match').tr,
-                      subtitle: (active ? 'Pick up where you left off' : 'Table tennis, tennis & more').tr,
+                      title: (active ? 'Resume match' : 'Quick Play').tr,
+                      subtitle: (active ? 'Pick up where you left off' : 'Two names, tap to score — no setup').tr,
                     ),
                   ],
                 ),

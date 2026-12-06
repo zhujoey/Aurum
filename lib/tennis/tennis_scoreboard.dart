@@ -850,28 +850,22 @@ class _TennisMatchState extends State<TennisMatch> {
 
   Future<void> _recordMatchResult() async {
     if (widget.matchId.startsWith('tour_')) {
-      final parts = widget.matchId.split('_');
-      if (parts.length >= 4) {
-        final cId = parts[1];
-        final tId = parts[2];
-        final mId = parts.sublist(3).join('_');
-
-        final String t1Name = widget.isDoubles ? '${widget.p1Name} & ${widget.p2Name}' : widget.p1Name;
-        final String t2Name = widget.isDoubles ? '${widget.p3Name} & ${widget.p4Name}' : widget.p2Name;
-
-        final winnerName = p1Sets > p2Sets ? t1Name : t2Name;
-        final loserName = p1Sets > p2Sets ? t2Name : t1Name;
-
-        await _authService.recordTournamentMatchResult(
-          clubId: cId,
-          tournamentId: tId,
-          matchId: mId,
-          winnerUid: winnerName,
-          loserUid: loserName,
+      try {
+        // Resolves real player uids from the bracket match (we only know display names here).
+        await _authService.recordLiveTournamentResult(
+          liveMatchId: widget.matchId,
+          side1Won: p1Sets > p2Sets,
           scoreText: '$p1Sets-$p2Sets',
           logs: logs.map((l) => l.toMap()).toList(),
           setSummaries: setSummaries.map((s) => s.toMap()).toList(),
         );
+      } catch (e) {
+        debugPrint('Could not record tournament result: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not save the tournament result: $e'), backgroundColor: Colors.redAccent),
+          );
+        }
       }
     }
   }

@@ -2208,6 +2208,59 @@ class AuthService {
 
   // --- Tournament Match Result & Rating Adjustments ---
 
+  /// Match id the live scoreboards use for tournament matches. Scoreboards parse it as
+  /// `tour_<clubId>_<tournamentId>_<matchId>` (Firestore auto-ids contain no underscores).
+  static String liveTournamentMatchId(String clubId, String tournamentId, String matchId) =>
+      'tour_${clubId}_${tournamentId}_$matchId';
+
+  /// Records a result reported by a live scoreboard. Scoreboards only know display names,
+  /// so the real player uids/names are read from the tournament match document.
+  Future<void> recordLiveTournamentResult({
+    required String liveMatchId,
+    required bool side1Won,
+    required String scoreText,
+    List<Map<String, dynamic>>? logs,
+    List<Map<String, dynamic>>? setSummaries,
+  }) async {
+    final parts = liveMatchId.split('_');
+    if (parts.length < 4 || parts.first != 'tour') return;
+    final String clubId = parts[1];
+    final String tournamentId = parts[2];
+    final String matchId = parts.sublist(3).join('_');
+
+    final matchDoc = await _db
+        .collection('clubs')
+        .doc(clubId)
+        .collection('tournaments')
+        .doc(tournamentId)
+        .collection('matches')
+        .doc(matchId)
+        .get();
+    final m = matchDoc.data() ?? {};
+    if (m['status'] == 'completed') return; // already recorded (e.g. by another device)
+
+    final String p1Uid = (m['p1Uid'] ?? '').toString();
+    final String p2Uid = (m['p2Uid'] ?? '').toString();
+    if (p1Uid.isEmpty || p2Uid.isEmpty) {
+      throw 'Could not find the players for this tournament match.';
+    }
+    final String p1Name = (m['p1Name'] ?? 'Player 1').toString();
+    final String p2Name = (m['p2Name'] ?? 'Player 2').toString();
+
+    await recordTournamentMatchResult(
+      clubId: clubId,
+      tournamentId: tournamentId,
+      matchId: matchId,
+      winnerUid: side1Won ? p1Uid : p2Uid,
+      loserUid: side1Won ? p2Uid : p1Uid,
+      winnerDisplayName: side1Won ? p1Name : p2Name,
+      loserDisplayName: side1Won ? p2Name : p1Name,
+      scoreText: scoreText,
+      logs: logs,
+      setSummaries: setSummaries,
+    );
+  }
+
   Future<void> recordTournamentMatchResult({
     required String clubId,
     required String tournamentId,

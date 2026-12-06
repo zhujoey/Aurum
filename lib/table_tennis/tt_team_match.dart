@@ -65,6 +65,16 @@ class _TeamTiePageState extends State<TeamTiePage> {
   final Map<String, String?> _slots2 = {};
 
   bool get _isWC => tieKindFor(widget.system) == TieKind.mixedWorldCup;
+  bool get _isMltt => tieKindFor(widget.system) == TieKind.mltt;
+
+  /// Ties scored by games/team points (Mixed World Cup, MLTT) rather than match wins.
+  bool get _countsGames => _isWC || _isMltt;
+
+  int get _target => _isWC
+      ? kMixedWorldCupTargetGames
+      : _isMltt
+          ? kMlttTargetPoints
+          : tieTargetWins(widget.system);
   String get _team1Name => (widget.team1['username'] ?? 'Team 1').toString();
   String get _team2Name => (widget.team2['username'] ?? 'Team 2').toString();
 
@@ -165,7 +175,11 @@ class _TeamTiePageState extends State<TeamTiePage> {
     final int s2 = (data['score2'] as num?)?.toInt() ?? 0;
     final int winner = (data['winner'] as num?)?.toInt() ?? 0;
     final accent = Theme.of(context).colorScheme.primary;
-    final target = _isWC ? '${"First to".tr} $kMixedWorldCupTargetGames ${"games".tr}' : '${"First to".tr} ${tieTargetWins(widget.system)} ${"match wins".tr}';
+    final target = _isWC
+        ? '${"First to".tr} $kMixedWorldCupTargetGames ${"games".tr}'
+        : _isMltt
+            ? '$kMlttTotalPoints ${"team points available · first to".tr} $kMlttTargetPoints ${"wins".tr}'
+            : '${"First to".tr} ${tieTargetWins(widget.system)} ${"match wins".tr}';
 
     Widget side(String name, int score, bool won) => Expanded(
           child: Column(children: [
@@ -295,11 +309,27 @@ class _TeamTiePageState extends State<TeamTiePage> {
         ('MD2', "Men's Doubles — Player 2", 'Male', false),
       ];
     }
-    final threeMatch = widget.system.startsWith('3-Match');
+    if (_isMltt) {
+      return const [
+        ('M1', 'Matchup 1 — Singles', null, false),
+        ('M2', 'Matchup 2 — Singles', null, false),
+        ('M3a', 'Matchup 3 — Doubles player 1', null, false),
+        ('M3b', 'Matchup 3 — Doubles player 2', null, false),
+        ('M4', 'Matchup 4 — Singles', null, false),
+        ('M5', 'Matchup 5 — Singles', null, false),
+      ];
+    }
+    final s = widget.system;
+    // C is optional for 3-Match and for 2-player 4 Singles + 1 Doubles teams.
+    final cOptional = s.startsWith('3-Match') || s == kFourSinglesOneDoubles;
     return [
       ('A', 'Position A', null, false),
       ('B', 'Position B', null, false),
-      ('C', 'Position C', null, threeMatch),
+      ('C', 'Position C', null, cOptional),
+      if (s == kSixSinglesOneDoubles) ...const [
+        ('D1', 'Doubles player 1', null, false),
+        ('D2', 'Doubles player 2', null, false),
+      ],
     ];
   }
 
@@ -323,7 +353,9 @@ class _TeamTiePageState extends State<TeamTiePage> {
             const SizedBox(height: 12),
             ..._slotDefs.map((def) {
               final (key, label, gender, optional) = def;
-              final displayLabel = _isWC ? label : '$label${isTeam2 ? " (${{'A': 'X', 'B': 'Y', 'C': 'Z'}[key]})" : ""}';
+              const team2Letters = {'A': 'X', 'B': 'Y', 'C': 'Z'};
+              final displayLabel =
+                  isTeam2 && team2Letters.containsKey(key) ? '$label (${team2Letters[key]})' : label;
               final options = roster.where((p) => gender == null || p['gender'] == gender).toList();
               final current = slots[key];
               return Padding(
@@ -374,7 +406,9 @@ class _TeamTiePageState extends State<TeamTiePage> {
       Text(
         (_isWC
                 ? 'Each player may play at most two individual matches, and mixed doubles players cannot play singles.'
-                : 'Captains nominate players. Team 1 plays as A/B/C, Team 2 as X/Y/Z.')
+                : _isMltt
+                    ? 'Choose who plays each Stage One matchup. The Golden Game rotates all five players and is scored as one race to 21.'
+                    : 'Captains nominate players. Team 1 plays as A/B/C, Team 2 as X/Y/Z.')
             .tr,
         style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13),
       ),
@@ -417,9 +451,14 @@ class _TeamTiePageState extends State<TeamTiePage> {
       if (counts.values.any((c) => c > 2)) {
         return '$teamName: ${"a player can compete in at most two individual matches per tie.".tr}';
       }
+    } else if (_isMltt) {
+      if (slots['M3a'] == slots['M3b']) return '$teamName: ${"the doubles matchup needs two different players.".tr}';
     } else {
-      final picked = slots.values.whereType<String>().toList();
+      final picked = ['A', 'B', 'C'].map((k) => slots[k]).whereType<String>().toList();
       if (picked.toSet().length != picked.length) return '$teamName: ${"each position needs a different player.".tr}';
+      if (slots.containsKey('D1') && slots['D1'] == slots['D2']) {
+        return '$teamName: ${"the doubles pair needs two different players.".tr}';
+      }
     }
     return null;
   }
@@ -438,7 +477,11 @@ class _TeamTiePageState extends State<TeamTiePage> {
     final l1 = resolve(widget.team1, _slots1);
     final l2 = resolve(widget.team2, _slots2);
 
-    final rubbers = _isWC ? _wcRubbers(l1, l2, toss?['choice'] == 'men') : _abcRubbers(l1, l2);
+    final rubbers = _isWC
+        ? _wcRubbers(l1, l2, toss?['choice'] == 'men')
+        : _isMltt
+            ? _mlttRubbers(l1, l2)
+            : _abcRubbers(l1, l2);
 
     setState(() => _busy = true);
     try {
@@ -485,6 +528,60 @@ class _TeamTiePageState extends State<TeamTiePage> {
     final x = l2['A'], y = l2['B'], z = l2['C'] ?? l2['A'];
     final s = widget.system;
 
+    if (s == kFiveSingles) {
+      return [
+        _rubber(1, 'Singles', [a], [x], label: 'A vs X'),
+        _rubber(2, 'Singles', [b], [y], label: 'B vs Y'),
+        _rubber(3, 'Singles', [c], [z], label: 'C vs Z'),
+        _rubber(4, 'Singles', [a], [y], label: 'A vs Y'),
+        _rubber(5, 'Singles', [b], [x], label: 'B vs X'),
+      ];
+    }
+    if (s == kFourSinglesOneDoubles) {
+      // 3-player teams use the Olympic order; 2-player teams the Corbillon order.
+      final bothHaveC = l1['C'] != null && l2['C'] != null;
+      if (bothHaveC) {
+        return [
+          _rubber(1, 'Doubles', [b, c], [y, z], label: 'B & C vs Y & Z'),
+          _rubber(2, 'Singles', [a], [x], label: 'A vs X'),
+          _rubber(3, 'Singles', [c], [z], label: 'C vs Z'),
+          _rubber(4, 'Singles', [a], [y], label: 'A vs Y'),
+          _rubber(5, 'Singles', [b], [x], label: 'B vs X'),
+        ];
+      }
+      return [
+        _rubber(1, 'Singles', [a], [x], label: 'A vs X'),
+        _rubber(2, 'Singles', [b], [y], label: 'B vs Y'),
+        _rubber(3, 'Doubles', [a, b], [x, y], label: 'A & B vs X & Y'),
+        _rubber(4, 'Singles', [a], [y], label: 'A vs Y'),
+        _rubber(5, 'Singles', [b], [x], label: 'B vs X'),
+      ];
+    }
+    if (s == kSixSinglesOneDoubles) {
+      return [
+        _rubber(1, 'Singles', [a], [x], label: 'A vs X'),
+        _rubber(2, 'Singles', [b], [y], label: 'B vs Y'),
+        _rubber(3, 'Singles', [c], [z], label: 'C vs Z'),
+        _rubber(4, 'Doubles', [l1['D1'], l1['D2']], [l2['D1'], l2['D2']], label: 'Doubles'),
+        _rubber(5, 'Singles', [a], [y], label: 'A vs Y'),
+        _rubber(6, 'Singles', [b], [z], label: 'B vs Z'),
+        _rubber(7, 'Singles', [c], [x], label: 'C vs X', note: 'Decider if tied 3–3'),
+      ];
+    }
+    if (s == kNineSingles) {
+      return [
+        _rubber(1, 'Singles', [a], [x], label: 'A vs X'),
+        _rubber(2, 'Singles', [b], [y], label: 'B vs Y'),
+        _rubber(3, 'Singles', [c], [z], label: 'C vs Z'),
+        _rubber(4, 'Singles', [b], [x], label: 'B vs X'),
+        _rubber(5, 'Singles', [a], [z], label: 'A vs Z'),
+        _rubber(6, 'Singles', [c], [y], label: 'C vs Y'),
+        _rubber(7, 'Singles', [b], [z], label: 'B vs Z'),
+        _rubber(8, 'Singles', [c], [x], label: 'C vs X'),
+        _rubber(9, 'Singles', [a], [y], label: 'A vs Y', note: 'Decider if tied 4–4'),
+      ];
+    }
+
     if (s == kIttfChampionships || s.startsWith('Swaythling')) {
       final champ = s == kIttfChampionships;
       return [
@@ -519,6 +616,24 @@ class _TeamTiePageState extends State<TeamTiePage> {
       _rubber(1, 'Singles', [a], [x], label: 'A vs X'),
       _rubber(2, 'Singles', [b], [y], label: 'B vs Y'),
       _rubber(3, 'Doubles', [a, b], [x, y], label: 'A & B vs X & Y'),
+    ];
+  }
+
+  List<Map<String, dynamic>> _mlttRubbers(Map l1, Map l2) {
+    const stage = 'Stage One · 1 team point per game';
+    final golden = _rubber(6, 'Golden Game', const [], const [],
+        note: 'Stage Two · rotating players, first to 21 → 6 team points')
+      ..['golden'] = true
+      ..['doubles'] = false
+      ..['side1'] = ['$_team1Name (rotation)']
+      ..['side2'] = ['$_team2Name (rotation)'];
+    return [
+      _rubber(1, 'Singles', [l1['M1']], [l2['M1']], label: 'Matchup 1', note: stage),
+      _rubber(2, 'Singles', [l1['M2']], [l2['M2']], label: 'Matchup 2', note: stage),
+      _rubber(3, 'Doubles', [l1['M3a'], l1['M3b']], [l2['M3a'], l2['M3b']], label: 'Matchup 3', note: stage),
+      _rubber(4, 'Singles', [l1['M4']], [l2['M4']], label: 'Matchup 4', note: stage),
+      _rubber(5, 'Singles', [l1['M5']], [l2['M5']], label: 'Matchup 5', note: stage),
+      golden,
     ];
   }
 
@@ -625,7 +740,8 @@ class _TeamTiePageState extends State<TeamTiePage> {
           style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
           icon: const Icon(Icons.sports_tennis, size: 16),
           label: Text('Score live'.tr),
-          onPressed: _busy ? null : () => _playLive(rubbers, i),
+          // The Golden Game is one race to 21 with rotating players — enter it directly.
+          onPressed: _busy || r['golden'] == true ? null : () => _playLive(rubbers, i),
         ),
       ]);
     } else {
@@ -640,7 +756,8 @@ class _TeamTiePageState extends State<TeamTiePage> {
           CircleAvatar(
             radius: 18,
             backgroundColor: badgeColor.withValues(alpha: 0.15),
-            child: Text('M${r['num']}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: badgeColor)),
+            child: Text(r['golden'] == true ? 'GG' : 'M${r['num']}',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: badgeColor)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -677,17 +794,22 @@ class _TeamTiePageState extends State<TeamTiePage> {
   // Scoring
   // ===========================================================================
 
-  /// Current team totals (match wins for A/B/C, games for Mixed World Cup), excluding rubber [skip].
+  /// Team points a rubber's games are worth: the MLTT Golden Game is worth 6, any other game 1.
+  int _pointsPerGame(Map r) => r['golden'] == true ? kMlttGoldenGamePoints : 1;
+
+  /// Current team totals (match wins for A/B/C, games for Mixed World Cup, team points for
+  /// MLTT), excluding rubber [skip].
   (int, int) _totals(List<Map<String, dynamic>> rubbers, {int? skip}) {
     int t1 = 0, t2 = 0;
     for (int i = 0; i < rubbers.length; i++) {
       if (i == skip || rubbers[i]['status'] != 'done') continue;
-      if (_isWC) {
+      if (_countsGames) {
+        final pts = _pointsPerGame(rubbers[i]);
         for (final g in List<Map>.from(rubbers[i]['games'] as List? ?? [])) {
           if ((g['a'] as num) > (g['b'] as num)) {
-            t1++;
+            t1 += pts;
           } else {
-            t2++;
+            t2 += pts;
           }
         }
       } else {
@@ -699,7 +821,20 @@ class _TeamTiePageState extends State<TeamTiePage> {
     return (t1, t2);
   }
 
-  String? _validateGame(int a, int b, int n) {
+  String? _validateGame(int a, int b, int n, {bool golden = false}) {
+    if (golden) {
+      if (max(a, b) != kMlttGoldenGameTo || min(a, b) >= kMlttGoldenGameTo) {
+        return '${"Golden Game".tr} ($a-$b): ${"the first team to 21 points wins.".tr}';
+      }
+      return null;
+    }
+    if (_isMltt) {
+      // Golden Point: at 10–10 the next point wins, so the winner always has exactly 11.
+      if (max(a, b) != 11 || min(a, b) > 10) {
+        return '${"Game".tr} $n ($a-$b): ${"MLTT games end at 11 (Golden Point at 10–10).".tr}';
+      }
+      return null;
+    }
     if (a < 11 && b < 11) return '${"Game".tr} $n ($a-$b): ${"a game must reach 11 points.".tr}';
     final diff = (a - b).abs();
     if (diff < 2) return '${"Game".tr} $n ($a-$b): ${"must win by 2 points.".tr}';
@@ -709,7 +844,8 @@ class _TeamTiePageState extends State<TeamTiePage> {
 
   Future<void> _enterResult(List<Map<String, dynamic>> rubbers, int i, {List<(int, int)> prefill = const []}) async {
     final r = rubbers[i];
-    final maxGames = _isWC ? 3 : 5;
+    final bool golden = r['golden'] == true;
+    final maxGames = golden ? 1 : (_countsGames ? 3 : 5);
     final c1 = List.generate(maxGames, (k) => TextEditingController(text: k < prefill.length ? '${prefill[k].$1}' : ''));
     final c2 = List.generate(maxGames, (k) => TextEditingController(text: k < prefill.length ? '${prefill[k].$2}' : ''));
     final side1 = List<String>.from(r['side1'] as List? ?? []).join(' & ');
@@ -727,9 +863,13 @@ class _TeamTiePageState extends State<TeamTiePage> {
               child: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Text(
-                    (_isWC
-                            ? 'Enter all 3 games (play stops early only if a team reaches 8 games).'
-                            : 'Best of 5 games — first to 3. Games to 11, win by 2.')
+                    (golden
+                            ? 'Enter the Golden Game score — first team to 21 points earns 6 team points.'
+                            : _isMltt
+                                ? 'Enter all 3 games (each worth 1 team point). Games end at 11 — Golden Point at 10–10.'
+                                : _isWC
+                                    ? 'Enter all 3 games (play stops early only if a team reaches 8 games).'
+                                    : 'Best of 5 games — first to 3. Games to 11, win by 2.')
                         .tr,
                     style: TextStyle(fontSize: 12.5, color: Theme.of(ctx).hintColor),
                   ),
@@ -792,7 +932,7 @@ class _TeamTiePageState extends State<TeamTiePage> {
                       setD(() => error = 'Enter games in order without gaps.'.tr);
                       return;
                     }
-                    final e = _validateGame(a, b, k + 1);
+                    final e = _validateGame(a, b, k + 1, golden: golden);
                     if (e != null) {
                       setD(() => error = e);
                       return;
@@ -824,20 +964,23 @@ class _TeamTiePageState extends State<TeamTiePage> {
   String? _validateRubber(List<Map<String, dynamic>> rubbers, int i, List<(int, int)> games) {
     if (games.isEmpty) return 'Enter at least one game.'.tr;
 
-    if (_isWC) {
+    if (_countsGames) {
+      final pts = _pointsPerGame(rubbers[i]);
+      final required = rubbers[i]['golden'] == true ? 1 : 3;
+      final unit = _isMltt ? 'team points' : 'games';
       var (t1, t2) = _totals(rubbers, skip: i);
       for (int k = 0; k < games.length; k++) {
         if (games[k].$1 > games[k].$2) {
-          t1++;
+          t1 += pts;
         } else {
-          t2++;
+          t2 += pts;
         }
-        final reached = t1 >= kMixedWorldCupTargetGames || t2 >= kMixedWorldCupTargetGames;
+        final reached = t1 >= _target || t2 >= _target;
         if (reached && k < games.length - 1) {
-          return '${"The tie ends as soon as a team reaches".tr} $kMixedWorldCupTargetGames ${"games — remove the extra games.".tr}';
+          return '${"The tie is decided as soon as a team reaches".tr} $_target ${unit.tr} — ${"remove the extra games.".tr}';
         }
-        if (!reached && k == games.length - 1 && games.length < 3) {
-          return 'All 3 games must be played unless a team reaches 8 games.'.tr;
+        if (!reached && k == games.length - 1 && games.length < required) {
+          return '${"All 3 games must be played unless a team reaches".tr} $_target ${unit.tr}.';
         }
       }
       return null;
@@ -887,7 +1030,7 @@ class _TeamTiePageState extends State<TeamTiePage> {
       if (r['status'] == 'not_needed') r['status'] = 'pending';
     }
     final (t1, t2) = _totals(rubbers);
-    final target = _isWC ? kMixedWorldCupTargetGames : tieTargetWins(widget.system);
+    final target = _target;
     final winner = t1 >= target ? 1 : (t2 >= target ? 2 : 0);
     if (winner != 0) {
       for (final r in rubbers) {
@@ -934,7 +1077,11 @@ class _TeamTiePageState extends State<TeamTiePage> {
     final s2 = (data['score2'] as num?)?.toInt() ?? 0;
     final winTeam = winner == 1 ? widget.team1 : widget.team2;
     final loseTeam = winner == 1 ? widget.team2 : widget.team1;
-    final scoreText = _isWC ? '$s1-$s2 ${"games".tr}' : '$s1-$s2';
+    final scoreText = _isWC
+        ? '$s1-$s2 ${"games".tr}'
+        : _isMltt
+            ? '$s1-$s2 ${"team points".tr}'
+            : '$s1-$s2';
 
     try {
       await AuthService().recordTournamentMatchResult(
@@ -972,6 +1119,8 @@ class _TeamTiePageState extends State<TeamTiePage> {
 
     if (_isWC) {
       _snack('Mixed Team World Cup: stop after 3 games, then confirm the scores.'.tr);
+    } else if (_isMltt) {
+      _snack('MLTT: play 3 games, then confirm. At 10–10 the next point wins (Golden Point) — adjust the score if the scoreboard went to deuce.'.tr);
     }
 
     await Navigator.push(
@@ -1006,7 +1155,7 @@ class _TeamTiePageState extends State<TeamTiePage> {
       }
     } catch (_) {}
 
-    final limit = _isWC ? 3 : 5;
+    final limit = _countsGames ? 3 : 5;
     await _enterResult(rubbers, i, prefill: prefill.take(limit).toList());
   }
 }

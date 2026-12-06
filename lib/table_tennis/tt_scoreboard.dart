@@ -461,7 +461,8 @@ class _TableTennisMatchState extends State<TableTennisMatch> {
   }
 
   Future<void> _pushMatchDataToCloud() async {
-    if (widget.matchId.isEmpty || !_isHost) return;
+    // Tournament matches have no active_matches doc; their result is recorded on finish.
+    if (widget.matchId.isEmpty || !_isHost || widget.matchId.startsWith('tour_')) return;
 
     try {
       await FirebaseFirestore.instance
@@ -952,12 +953,7 @@ class _TableTennisMatchState extends State<TableTennisMatch> {
 
   Future<void> _recordMatchResult() async {
     if (widget.matchId.startsWith('tour_')) {
-      final parts = widget.matchId.split('_');
-      if (parts.length >= 4) {
-        final cId = parts[1];
-        final tId = parts[2];
-        final mId = parts.sublist(3).join('_');
-
+      {
         List<SetSummary> finalSets = List.from(setSummaries);
         if (pointHistory.isNotEmpty || player1Score > 0 || player2Score > 0) {
           finalSets.add(SetSummary(
@@ -970,20 +966,25 @@ class _TableTennisMatchState extends State<TableTennisMatch> {
           ));
         }
 
-        final winnerName = player1Sets > player2Sets ? widget.p1Name : widget.p2Name;
-        final loserName = player1Sets > player2Sets ? widget.p2Name : widget.p1Name;
         final scoreText = '$player1Sets-$player2Sets';
 
-        await _authService.recordTournamentMatchResult(
-          clubId: cId,
-          tournamentId: tId,
-          matchId: mId,
-          winnerUid: winnerName,
-          loserUid: loserName,
-          scoreText: scoreText,
-          logs: logs.map((l) => l.toMap()).toList(),
-          setSummaries: finalSets.map((s) => s.toMap()).toList(),
-        );
+        try {
+          // Resolves real player uids from the bracket match (we only know display names here).
+          await _authService.recordLiveTournamentResult(
+            liveMatchId: widget.matchId,
+            side1Won: player1Sets > player2Sets,
+            scoreText: scoreText,
+            logs: logs.map((l) => l.toMap()).toList(),
+            setSummaries: finalSets.map((s) => s.toMap()).toList(),
+          );
+        } catch (e) {
+          debugPrint('Could not record tournament result: $e');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not save the tournament result: $e'), backgroundColor: Colors.redAccent),
+            );
+          }
+        }
       }
     }
   }

@@ -5,10 +5,24 @@ import 'package:aurum/language_service.dart';
 /// Stored values for ITTF team formats (saved as the tournament's `teamMatchSystem`).
 const String kIttfChampionships = 'ITTF Championships (Best-of-5)';
 const String kIttfMixedTeamWorldCup2026 = 'ITTF Mixed Team World Cup (2026)';
+const String kFourSinglesOneDoubles = '4 Singles + 1 Doubles (Best of 5)';
+const String kFiveSingles = '5 Singles (Best of 5)';
+const String kSixSinglesOneDoubles = '6 Singles + 1 Doubles (Best of 7)';
+const String kNineSingles = '9 Singles (Best of 9)';
+const String kMltt = 'MLTT (21 Team Points)';
+
+/// The comparison formats shown in the "Team Formats" overview table.
+const List<String> kOverviewFormats = [
+  kFourSinglesOneDoubles,
+  kFiveSingles,
+  kSixSinglesOneDoubles,
+  kNineSingles,
+  kIttfMixedTeamWorldCup2026,
+  kMltt,
+];
 
 /// Whether a detailed rules sheet exists for [system].
-bool hasTeamFormatRules(String? system) =>
-    system == kIttfChampionships || system == kIttfMixedTeamWorldCup2026;
+bool hasTeamFormatRules(String? system) => system == kIttfChampionships || kOverviewFormats.contains(system);
 
 // =============================================================================
 // Playable tie engines & roster rules
@@ -22,6 +36,10 @@ enum TieKind {
   /// 2026 Mixed Team World Cup: coin toss, gendered lineup, 3 games per match, first to 8 games.
   mixedWorldCup,
 
+  /// MLTT: 5 three-game matchups (1 team point per game, golden point at 10–10)
+  /// + a Golden Game to 21 worth 6 team points. 21 points available; 11 wins.
+  mltt,
+
   /// No interactive engine yet — record the overall tie result directly.
   unsupported,
 }
@@ -29,7 +47,12 @@ enum TieKind {
 TieKind tieKindFor(String? system) {
   if (system == null) return TieKind.unsupported;
   if (system == kIttfMixedTeamWorldCup2026) return TieKind.mixedWorldCup;
+  if (system == kMltt) return TieKind.mltt;
   if (system == kIttfChampionships ||
+      system == kFourSinglesOneDoubles ||
+      system == kFiveSingles ||
+      system == kSixSinglesOneDoubles ||
+      system == kNineSingles ||
       system.startsWith('Olympic') ||
       system.startsWith('Swaythling') ||
       system.startsWith('Corbillon') ||
@@ -40,10 +63,21 @@ TieKind tieKindFor(String? system) {
 }
 
 /// Match wins needed to take an A/B/C-style tie.
-int tieTargetWins(String system) => system.startsWith('3-Match') ? 2 : 3;
+int tieTargetWins(String system) {
+  if (system.startsWith('3-Match')) return 2;
+  if (system == kSixSinglesOneDoubles) return 4;
+  if (system == kNineSingles) return 5;
+  return 3;
+}
 
 /// Games needed to win a Mixed Team World Cup tie.
 const int kMixedWorldCupTargetGames = 8;
+
+/// MLTT: 21 team points available (15 games + 6 for the Golden Game); 11 clinches.
+const int kMlttTotalPoints = 21;
+const int kMlttTargetPoints = 11;
+const int kMlttGoldenGamePoints = 6;
+const int kMlttGoldenGameTo = 21;
 
 class RosterRule {
   final int min;
@@ -66,10 +100,13 @@ RosterRule rosterRuleFor(String? system) {
       // XD (1M+1F), MS, WS, MD (2M), WD (2F); max two individual matches each and
       // XD players can't play singles → 2 men + 2 women is the minimum.
       return const RosterRule(min: 4, max: 8, minMen: 2, minWomen: 2);
+    case TieKind.mltt:
+      return const RosterRule(min: 5, max: 10);
     case TieKind.abc:
-      return system!.startsWith('3-Match')
-          ? const RosterRule(min: 2, max: 5)
-          : const RosterRule(min: 3, max: 5);
+      if (system!.startsWith('3-Match')) return const RosterRule(min: 2, max: 5);
+      if (system == kFourSinglesOneDoubles) return const RosterRule(min: 2, max: 4);
+      if (system == kFiveSingles || system == kNineSingles) return const RosterRule(min: 3, max: 4);
+      return const RosterRule(min: 3, max: 5);
     case TieKind.unsupported:
       return const RosterRule(min: 2, max: 8);
   }
@@ -117,7 +154,14 @@ void showTeamFormatRules(BuildContext context, String system) {
       constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.88),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-        child: system == kIttfMixedTeamWorldCup2026 ? const _MixedWorldCupRules() : const _ChampionshipsRules(),
+        child: switch (system) {
+          kIttfChampionships => const _ChampionshipsRules(),
+          kIttfMixedTeamWorldCup2026 => const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [_MixedWorldCupRules(), SizedBox(height: 28), _FormatsOverview(selected: kIttfMixedTeamWorldCup2026)],
+            ),
+          _ => _FormatRules(system: system),
+        },
       ),
     ),
   );
@@ -233,6 +277,164 @@ class _MixedWorldCupRules extends StatelessWidget {
 }
 
 // =============================================================================
+// Generic formats (overview table + order of play)
+// =============================================================================
+
+/// Rows of the team-format comparison table: format, matchups/scoring, size, best for.
+const Map<String, List<String>> _overviewRows = {
+  kFourSinglesOneDoubles: [
+    '4 Singles + 1 Doubles (Best of 5)',
+    'Four singles and one doubles match (best-of-5 games to 11); first to 3 wins.',
+    '2–4 players',
+    'Olympics and standard team events',
+  ],
+  kFiveSingles: [
+    '5 Singles (Best of 5)',
+    'Five singles matches; first to 3 match wins.',
+    '3 players',
+    'Club ties and straightforward 3-player lineups',
+  ],
+  kSixSinglesOneDoubles: [
+    '6 Singles + 1 Doubles (Best of 7)',
+    'Six singles and one doubles match; first to 4 match wins.',
+    '3–5 players',
+    'Deeper rosters and club leagues',
+  ],
+  kNineSingles: [
+    '9 Singles (Best of 9)',
+    'Nine singles matches; first to 5 match wins.',
+    '3 players',
+    'Classic Swaythling-style team play',
+  ],
+  kIttfMixedTeamWorldCup2026: [
+    'Mixed Team (Race to 8 Games)',
+    'Individual 3-game matches across mixed doubles, singles, and doubles; first to 8 total games wins.',
+    'Mixed-gender squad',
+    'ITTF Mixed Team World Cup',
+  ],
+  kMltt: [
+    'MLTT (21 Team Points)',
+    'Stage One has 5 matchups (3 games to 11 each; 10–10 Golden Point); Stage Two is a rotating 5-player Golden Game to 21 points worth 6 team points.',
+    '5+ players',
+    'Fast-paced pro league matches',
+  ],
+};
+
+/// Order of play shown in each format's rules sheet.
+const Map<String, List<List<String>>> _orderOfPlay = {
+  kFourSinglesOneDoubles: [
+    ['1', 'B & C vs Y & Z', 'Doubles (3-player teams). 2-player teams: A vs X'],
+    ['2', 'A vs X', '2-player teams: B vs Y'],
+    ['3', 'C vs Z', '2-player teams: A & B vs X & Y (doubles)'],
+    ['4', 'A vs Y', '—'],
+    ['5', 'B vs X', 'Decider if tied 2–2'],
+  ],
+  kFiveSingles: [
+    ['1', 'A vs X', '—'],
+    ['2', 'B vs Y', '—'],
+    ['3', 'C vs Z', '—'],
+    ['4', 'A vs Y', 'Played only if not decided at 3–0'],
+    ['5', 'B vs X', 'Decider if tied 2–2'],
+  ],
+  kSixSinglesOneDoubles: [
+    ['1', 'A vs X', '—'],
+    ['2', 'B vs Y', '—'],
+    ['3', 'C vs Z', '—'],
+    ['4', 'Doubles', 'Any two nominated players per team'],
+    ['5', 'A vs Y', '—'],
+    ['6', 'B vs Z', '—'],
+    ['7', 'C vs X', 'Decider if tied 3–3'],
+  ],
+  kNineSingles: [
+    ['1', 'A vs X', '—'],
+    ['2', 'B vs Y', '—'],
+    ['3', 'C vs Z', '—'],
+    ['4', 'B vs X', '—'],
+    ['5', 'A vs Z', '—'],
+    ['6', 'C vs Y', '—'],
+    ['7', 'B vs Z', '—'],
+    ['8', 'C vs X', '—'],
+    ['9', 'A vs Y', 'Decider if tied 4–4'],
+  ],
+  kMltt: [
+    ['1', 'Singles', 'Stage One · 3 games, 1 team point per game'],
+    ['2', 'Singles', 'Stage One'],
+    ['3', 'Doubles', 'Stage One'],
+    ['4', 'Singles', 'Stage One'],
+    ['5', 'Singles', 'Stage One'],
+    ['GG', 'Golden Game', 'Stage Two · rotating 5 players, first to 21 points → 6 team points'],
+  ],
+};
+
+class _FormatRules extends StatelessWidget {
+  final String system;
+  const _FormatRules({required this.system});
+
+  @override
+  Widget build(BuildContext context) {
+    final row = _overviewRows[system];
+    final order = _orderOfPlay[system] ?? const [];
+    final isMltt = system == kMltt;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _title(context, row?[0] ?? system, row?[3] ?? ''),
+        const SizedBox(height: 16),
+        if (row != null) _bullet(row[1]),
+        if (row != null) _bullet('${"Typical team size".tr}: ${row[2].tr}'),
+        if (isMltt) ...[
+          _bullet('Every Stage One game counts: each game won is worth 1 team point (15 available). At 10–10 the next point wins the game (Golden Point).'),
+          _bullet('Stage Two Golden Game: a single race to 21 points with players rotating; the winner earns 6 team points.'),
+          _bullet('21 team points are available, so the first team to 11 clinches the match.'),
+        ] else
+          _bullet('Individual matches are best-of-five games (first to 11 points, win by two), and play stops as soon as a team clinches the tie.'),
+        if (order.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          _sectionHeading(context, 'Order of Play'),
+          const SizedBox(height: 10),
+          _RulesTable(
+            headers: const ['Match', 'Lineup Pairing', 'Notes'],
+            columnWidths: const {0: FixedColumnWidth(64), 1: FixedColumnWidth(130), 2: FlexColumnWidth()},
+            rows: order,
+          ),
+        ],
+        const SizedBox(height: 28),
+        _FormatsOverview(selected: system),
+      ],
+    );
+  }
+}
+
+/// The full comparison table of team formats, highlighting [selected].
+class _FormatsOverview extends StatelessWidget {
+  final String selected;
+  const _FormatsOverview({required this.selected});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionHeading(context, 'All Team Formats'),
+        const SizedBox(height: 10),
+        _RulesTable(
+          headers: const ['Format', 'Matchups / Scoring', 'Typical Team Size', 'Best For'],
+          columnWidths: const {
+            0: FixedColumnWidth(170),
+            1: FixedColumnWidth(300),
+            2: FixedColumnWidth(130),
+            3: FixedColumnWidth(190),
+          },
+          scrollable: true,
+          highlightRow: kOverviewFormats.indexOf(selected),
+          rows: kOverviewFormats.map((f) => _overviewRows[f]!).toList(),
+        ),
+      ],
+    );
+  }
+}
+
+// =============================================================================
 // Shared pieces
 // =============================================================================
 
@@ -293,12 +495,14 @@ class _RulesTable extends StatelessWidget {
   final List<List<String>> rows;
   final Map<int, TableColumnWidth> columnWidths;
   final bool scrollable;
+  final int highlightRow;
 
   const _RulesTable({
     required this.headers,
     required this.rows,
     required this.columnWidths,
     this.scrollable = false,
+    this.highlightRow = -1,
   });
 
   @override
@@ -324,7 +528,12 @@ class _RulesTable extends StatelessWidget {
           decoration: BoxDecoration(color: headerBg),
           children: headers.map((h) => cell(h, header: true)).toList(),
         ),
-        ...rows.map((r) => TableRow(children: r.map((c) => cell(c)).toList())),
+        ...rows.asMap().entries.map((e) => TableRow(
+              decoration: e.key == highlightRow
+                  ? BoxDecoration(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.07))
+                  : null,
+              children: e.value.map((c) => cell(c, header: e.key == highlightRow && c == e.value.first)).toList(),
+            )),
       ],
     );
 
